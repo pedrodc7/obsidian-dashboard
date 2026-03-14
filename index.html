@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Obsidian Vault Dashboard</title>
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --surface: #111111;
+    --surface2: #1a1a1a;
+    --border: #2a2a2a;
+    --border-bright: #3a3a3a;
+    --text: #c8c8c8;
+    --text-dim: #666666;
+    --text-bright: #e8e8e8;
+    --accent: #8b5cf6;
+    --accent-dim: #6d28d9;
+    --green: #22c55e;
+    --green-dim: #166534;
+    --yellow: #eab308;
+    --yellow-dim: #854d0e;
+    --red: #ef4444;
+    --red-dim: #991b1b;
+    --cyan: #06b6d4;
+    --blue: #3b82f6;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: "SF Mono", "Fira Code", "JetBrains Mono", "Cascadia Code", "Consolas", monospace;
+    font-size: 13px;
+    line-height: 1.6;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .loading {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100vh;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .loading-spinner {
+    color: var(--accent);
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 0.3; }
+    50% { opacity: 1; }
+  }
+
+  .shell {
+    max-width: 1200px;
+    margin: 0 auto;
+    padding: 24px 20px 60px;
+  }
+
+  .header {
+    border-bottom: 1px solid var(--border);
+    padding-bottom: 16px;
+    margin-bottom: 24px;
+  }
+
+  .header-title {
+    color: var(--accent);
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+
+  .header-sub {
+    color: var(--text-dim);
+    font-size: 11px;
+    margin-top: 4px;
+  }
+
+  .prompt {
+    color: var(--accent);
+    margin-right: 6px;
+  }
+
+  .prompt::before { content: "❯ "; }
+
+  .stat-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 12px;
+    margin-bottom: 28px;
+  }
+
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px;
+    transition: border-color 0.2s;
+  }
+
+  .stat-card:hover { border-color: var(--border-bright); }
+
+  .stat-label {
+    color: var(--text-dim);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    margin-bottom: 6px;
+  }
+
+  .stat-value {
+    color: var(--text-bright);
+    font-size: 24px;
+    font-weight: 700;
+  }
+
+  .stat-sub {
+    color: var(--text-dim);
+    font-size: 11px;
+    margin-top: 4px;
+  }
+
+  .section {
+    margin-bottom: 28px;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    color: var(--text-dim);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .section-header::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: var(--border);
+  }
+
+  .table {
+    width: 100%;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    overflow: hidden;
+  }
+
+  .table-header {
+    display: grid;
+    padding: 10px 16px;
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    color: var(--text-dim);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+  }
+
+  .table-row {
+    display: grid;
+    padding: 8px 16px;
+    border-bottom: 1px solid var(--border);
+    transition: background 0.15s;
+    align-items: center;
+  }
+
+  .table-row:last-child { border-bottom: none; }
+  .table-row:hover { background: var(--surface2); }
+
+  .cols-recent { grid-template-columns: 2fr 1fr 100px 80px; }
+  .cols-stale { grid-template-columns: 2fr 1fr 120px 100px; }
+  .cols-largest { grid-template-columns: 2fr 1fr 80px 80px; }
+  .cols-git { grid-template-columns: 2fr 60px; }
+
+  .file-name {
+    color: var(--cyan);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .folder-badge {
+    display: inline-block;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 1px 6px;
+    font-size: 11px;
+    color: var(--text-dim);
+  }
+
+  .stale-indicator {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 11px;
+  }
+
+  .stale-warn { color: var(--yellow); }
+  .stale-danger { color: var(--red); }
+  .fresh { color: var(--green); }
+
+  .bar-chart {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px;
+  }
+
+  .bar-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+
+  .bar-label {
+    width: 90px;
+    text-align: right;
+    color: var(--text-dim);
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  .bar-track {
+    flex: 1;
+    height: 18px;
+    background: var(--surface2);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+
+  .bar-fill {
+    height: 100%;
+    background: var(--accent);
+    border-radius: 3px;
+    transition: width 0.6s ease;
+    min-width: 2px;
+  }
+
+  .bar-value {
+    width: 30px;
+    text-align: right;
+    color: var(--text-dim);
+    font-size: 11px;
+    flex-shrink: 0;
+  }
+
+  .heatmap {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 16px;
+  }
+
+  .heatmap-grid {
+    display: flex;
+    gap: 3px;
+    flex-wrap: wrap;
+  }
+
+  .heat-cell {
+    width: 20px;
+    height: 20px;
+    border-radius: 3px;
+    background: var(--surface2);
+    position: relative;
+    cursor: default;
+  }
+
+  .heat-cell[data-tooltip]:hover::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    white-space: nowrap;
+    z-index: 10;
+    pointer-events: none;
+    margin-bottom: 4px;
+  }
+
+  .heat-0 { background: var(--surface2); }
+  .heat-1 { background: #1e1b4b; }
+  .heat-2 { background: #3b0764; }
+  .heat-3 { background: #6d28d9; }
+  .heat-4 { background: #8b5cf6; }
+  .heat-5 { background: #a78bfa; }
+
+  .dual-col {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  @media (max-width: 768px) {
+    .dual-col { grid-template-columns: 1fr; }
+    .stat-grid { grid-template-columns: repeat(2, 1fr); }
+    .cols-recent, .cols-stale, .cols-largest { grid-template-columns: 2fr 1fr; }
+    .cols-recent .hide-sm, .cols-stale .hide-sm, .cols-largest .hide-sm { display: none; }
+  }
+
+  .tag-cloud {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .tag {
+    background: var(--accent-dim);
+    color: var(--text-bright);
+    padding: 3px 10px;
+    border-radius: 3px;
+    font-size: 11px;
+  }
+
+  .footer {
+    border-top: 1px solid var(--border);
+    padding-top: 16px;
+    margin-top: 32px;
+    color: var(--text-dim);
+    font-size: 11px;
+    text-align: center;
+  }
+
+  .activity-sparkline {
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: 60px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 12px 16px;
+  }
+
+  .spark-bar {
+    flex: 1;
+    background: var(--accent);
+    border-radius: 2px 2px 0 0;
+    min-height: 2px;
+    transition: height 0.4s ease;
+    position: relative;
+    cursor: default;
+  }
+
+  .spark-bar:hover { background: var(--accent-dim); }
+
+  .spark-bar[data-tooltip]:hover::after {
+    content: attr(data-tooltip);
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-size: 10px;
+    white-space: nowrap;
+    z-index: 10;
+    pointer-events: none;
+    margin-bottom: 4px;
+  }
+
+  .git-stat-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .git-stat-row:last-child { border-bottom: none; }
+
+  .git-label { color: var(--text-dim); width: 140px; font-size: 12px; }
+  .git-value { color: var(--text-bright); font-size: 12px; }
+</style>
+</head>
+<body>
+
+<div id="app">
+  <div class="loading">
+    <div class="loading-spinner">scanning vault...</div>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => document.querySelectorAll(s);
+
+function timeAgo(ts) {
+  const diff = Date.now() - ts;
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 30) return `${days}d ago`;
+  const months = Math.floor(days / 30);
+  return `${months}mo ago`;
+}
+
+function formatDate(ts) {
+  return new Date(ts).toISOString().split("T")[0];
+}
+
+function formatSize(bytes) {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function staleness(ts) {
+  const days = Math.floor((Date.now() - ts) / 86400000);
+  if (days <= 3) return { cls: "fresh", label: `${days}d`, icon: "●" };
+  if (days <= 14) return { cls: "stale-warn", label: `${days}d`, icon: "●" };
+  return { cls: "stale-danger", label: `${days}d`, icon: "●" };
+}
+
+function buildHeatmap(activityByDay) {
+  const today = new Date();
+  const days = [];
+  for (let i = 29; i >= 0; i--) {
+    const d = new Date(today);
+    d.setDate(d.getDate() - i);
+    const key = d.toISOString().split("T")[0];
+    days.push({ date: key, count: activityByDay[key] || 0 });
+  }
+  const max = Math.max(...days.map((d) => d.count), 1);
+  return days
+    .map((d) => {
+      const level = d.count === 0 ? 0 : Math.min(5, Math.ceil((d.count / max) * 5));
+      return `<div class="heat-cell heat-${level}" data-tooltip="${d.date}: ${d.count} files"></div>`;
+    })
+    .join("");
+}
+
+function buildSparkline(gitCommitsPerDay) {
+  if (!gitCommitsPerDay) return "";
+  const sortedDays = Object.keys(gitCommitsPerDay).sort();
+  if (sortedDays.length === 0) return "";
+
+  const first = new Date(sortedDays[0]);
+  const last = new Date();
+  const days = [];
+  for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
+    const key = d.toISOString().split("T")[0];
+    days.push({ date: key, count: gitCommitsPerDay[key] || 0 });
+  }
+  const max = Math.max(...days.map((d) => d.count), 1);
+  return days
+    .map((d) => {
+      const h = Math.max(4, (d.count / max) * 100);
+      return `<div class="spark-bar" style="height:${h}%" data-tooltip="${d.date}: ${d.count} commits"></div>`;
+    })
+    .join("");
+}
+
+async function init() {
+  const res = await fetch("/api/stats");
+  const data = await res.json();
+  render(data);
+}
+
+function render(data) {
+  const { overview, folderCounts, recentlyModified, staleFiles, largestFiles, activityByDay, tags, git, recentlyCreated } = data;
+
+  const sortedFolders = Object.entries(folderCounts).sort((a, b) => b[1] - a[1]);
+  const maxFolderCount = Math.max(...sortedFolders.map(([, v]) => v));
+
+  const sortedGitFiles = git
+    ? Object.entries(git.fileChanges).sort((a, b) => b[1] - a[1]).slice(0, 10)
+    : [];
+  const maxGitChanges = sortedGitFiles.length > 0 ? sortedGitFiles[0][1] : 1;
+
+  const sortedTags = Object.entries(tags).sort((a, b) => b[1] - a[1]);
+
+  $("#app").innerHTML = `
+    <div class="shell">
+      <div class="header">
+        <div class="header-title">OBSIDIAN VAULT DASHBOARD</div>
+        <div class="header-sub">
+          ${new Date().toISOString().replace("T", " ").split(".")[0]} UTC
+          &nbsp;·&nbsp; vault scanned in real-time
+        </div>
+      </div>
+
+      <!-- Overview Stats -->
+      <div class="stat-grid">
+        <div class="stat-card">
+          <div class="stat-label">Total Notes</div>
+          <div class="stat-value">${overview.totalFiles}</div>
+          <div class="stat-sub">markdown files</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Total Words</div>
+          <div class="stat-value">${overview.totalWords.toLocaleString()}</div>
+          <div class="stat-sub">${overview.avgWordsPerFile} avg/file</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Vault Size</div>
+          <div class="stat-value">${formatSize(overview.totalSize)}</div>
+          <div class="stat-sub">markdown content</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Avg / Day</div>
+          <div class="stat-value">${overview.avgPerDay}</div>
+          <div class="stat-sub">over ${overview.daysSinceFirst} days</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">Last Updated</div>
+          <div class="stat-value" style="font-size:16px">${timeAgo(overview.lastUpdated)}</div>
+          <div class="stat-sub">${formatDate(overview.lastUpdated)}</div>
+        </div>
+        ${git ? `
+        <div class="stat-card">
+          <div class="stat-label">Git Commits</div>
+          <div class="stat-value">${git.totalCommits}</div>
+          <div class="stat-sub">since ${git.firstCommit.split("T")[0]}</div>
+        </div>
+        ` : ""}
+      </div>
+
+      <!-- Activity Heatmap -->
+      <div class="section">
+        <div class="section-header">Last 30 Days Activity</div>
+        <div class="heatmap">
+          <div class="heatmap-grid">
+            ${buildHeatmap(activityByDay)}
+          </div>
+        </div>
+      </div>
+
+      ${git ? `
+      <!-- Git Commit Sparkline -->
+      <div class="section">
+        <div class="section-header">Commit Activity</div>
+        <div class="activity-sparkline">
+          ${buildSparkline(git.commitsPerDay)}
+        </div>
+      </div>
+      ` : ""}
+
+      <!-- Folder Breakdown -->
+      <div class="section">
+        <div class="section-header">Notes by Folder</div>
+        <div class="bar-chart">
+          ${sortedFolders.map(([folder, count]) => `
+            <div class="bar-row">
+              <div class="bar-label">${folder}</div>
+              <div class="bar-track">
+                <div class="bar-fill" style="width:${(count / maxFolderCount) * 100}%"></div>
+              </div>
+              <div class="bar-value">${count}</div>
+            </div>
+          `).join("")}
+        </div>
+      </div>
+
+      <div class="dual-col">
+        <!-- Recently Modified -->
+        <div class="section">
+          <div class="section-header">Recently Modified</div>
+          <div class="table">
+            <div class="table-header cols-recent">
+              <span>File</span>
+              <span>Folder</span>
+              <span class="hide-sm">Words</span>
+              <span class="hide-sm">When</span>
+            </div>
+            ${recentlyModified.map((f) => `
+              <div class="table-row cols-recent">
+                <span class="file-name" title="${f.path}">${f.name}</span>
+                <span><span class="folder-badge">${f.folder}</span></span>
+                <span class="hide-sm" style="color:var(--text-dim)">${f.wordCount}</span>
+                <span class="hide-sm" style="color:var(--text-dim)">${timeAgo(f.modified)}</span>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+
+        <!-- Recently Created -->
+        <div class="section">
+          <div class="section-header">Recently Created</div>
+          <div class="table">
+            <div class="table-header cols-recent">
+              <span>File</span>
+              <span>Folder</span>
+              <span class="hide-sm">Words</span>
+              <span class="hide-sm">When</span>
+            </div>
+            ${recentlyCreated.map((f) => `
+              <div class="table-row cols-recent">
+                <span class="file-name" title="${f.path}">${f.name}</span>
+                <span><span class="folder-badge">${f.folder}</span></span>
+                <span class="hide-sm" style="color:var(--text-dim)">${f.wordCount}</span>
+                <span class="hide-sm" style="color:var(--text-dim)">${timeAgo(f.created)}</span>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+      </div>
+
+      <!-- Stale Files -->
+      <div class="section">
+        <div class="section-header">Getting Stale (not updated in 7+ days)</div>
+        <div class="table">
+          <div class="table-header cols-stale">
+            <span>File</span>
+            <span>Folder</span>
+            <span class="hide-sm">Last Modified</span>
+            <span class="hide-sm">Staleness</span>
+          </div>
+          ${staleFiles.length === 0 ? `
+            <div class="table-row" style="justify-content:center;color:var(--green);padding:16px">
+              All notes are fresh — nothing stale!
+            </div>
+          ` : staleFiles.map((f) => {
+            const s = staleness(f.modified);
+            return `
+              <div class="table-row cols-stale">
+                <span class="file-name" title="${f.path}">${f.name}</span>
+                <span><span class="folder-badge">${f.folder}</span></span>
+                <span class="hide-sm" style="color:var(--text-dim)">${formatDate(f.modified)}</span>
+                <span class="hide-sm"><span class="stale-indicator ${s.cls}">${s.icon} ${s.label}</span></span>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      </div>
+
+      <div class="dual-col">
+        <!-- Largest Files -->
+        <div class="section">
+          <div class="section-header">Largest Notes</div>
+          <div class="table">
+            <div class="table-header cols-largest">
+              <span>File</span>
+              <span>Folder</span>
+              <span class="hide-sm">Words</span>
+              <span class="hide-sm">Size</span>
+            </div>
+            ${largestFiles.map((f) => `
+              <div class="table-row cols-largest">
+                <span class="file-name" title="${f.path}">${f.name}</span>
+                <span><span class="folder-badge">${f.folder}</span></span>
+                <span class="hide-sm" style="color:var(--text-dim)">${f.wordCount}</span>
+                <span class="hide-sm" style="color:var(--text-dim)">${formatSize(f.size)}</span>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+
+        ${git ? `
+        <!-- Most Changed in Git -->
+        <div class="section">
+          <div class="section-header">Most Changed (Git History)</div>
+          <div class="table">
+            <div class="table-header cols-git">
+              <span>File</span>
+              <span>Edits</span>
+            </div>
+            ${sortedGitFiles.map(([path, count]) => `
+              <div class="table-row cols-git">
+                <span class="file-name" title="${path}">${path.split("/").pop().replace(".md", "")}</span>
+                <span style="color:var(--accent)">${count}</span>
+              </div>
+            `).join("")}
+          </div>
+        </div>
+        ` : ""}
+      </div>
+
+      ${sortedTags.length > 0 ? `
+      <!-- Tags -->
+      <div class="section">
+        <div class="section-header">Tags</div>
+        <div class="bar-chart">
+          <div class="tag-cloud">
+            ${sortedTags.map(([tag, count]) => `<span class="tag">${tag} (${count})</span>`).join("")}
+          </div>
+        </div>
+      </div>
+      ` : ""}
+
+      <div class="footer">
+        obsidian-dashboard &middot; scanned ${overview.totalFiles} notes &middot; refreshed ${new Date().toLocaleTimeString()}
+      </div>
+    </div>
+  `;
+}
+
+init();
+</script>
+</body>
+</html>
